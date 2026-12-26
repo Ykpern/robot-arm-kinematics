@@ -1,128 +1,168 @@
 # Robot Arm Kinematics
 
-Compute planar two-link robot-arm forward and inverse kinematics.
+[![Tests](https://github.com/Ykpern/robot-arm-kinematics/actions/workflows/tests.yml/badge.svg)](https://github.com/Ykpern/robot-arm-kinematics/actions/workflows/tests.yml)
 
-## Overview
+A planar two-link arm is a useful geometric example because forward and inverse kinematics can check one another. The Jacobian adds information about local motion and singularity.
 
-- Two-link forward kinematics
-- Reachability checking
-- Inverse solution
+## How it works
 
-## Architecture
+The core calculates endpoint coordinates from joint angles and solves reachable targets by inverse geometry. The scenario verifies reconstructed positions and joint travel. The independent module evaluates a two-by-two Jacobian at reachable configurations and uses absolute determinant as an illustrative manipulability measure.
 
-Trigonometric equations map joint angles to Cartesian coordinates and invert a reachable target.
+```mermaid
+flowchart TD
+    A["Link lengths and target positions"]
+    B["Solve inverse and forward geometry"]
+    C["Calculate Jacobian and determinant"]
+    D["Reachability and singularity report"]
+    A --> B
+    A --> C
+    B --> D
+    C --> D
+    D --> E["CLI or local HTTP response"]
+```
 
-The project is an independent, locally runnable engineering prototype. Its core logic is deliberately separated from the command-line demonstration to make it reusable from other Python code.
+The two branches use the same input. `jacobian_analysis.py` contributes its own findings to the report assembled by `kinematics_report.py`, so the results can be inspected side by side.
 
 ## Getting started
 
-Requires Python 3.10+; uses the Python standard library unless otherwise noted. From the repository root:
+**Requirements:** Python 3.12 (CI version). The repository has no third-party package installation step.
 
 ```sh
-python arm_geometry.py
+git clone https://github.com/Ykpern/robot-arm-kinematics.git
+cd robot-arm-kinematics
 ```
 
-## Project layout
-
-| File | Responsibility |
-|---|---|
-| `arm_geometry.py` | Implementation and runnable demonstration |
-| `test_arm_geometry.py` | Deterministic behavior and edge-case checks |
-| `README.md` | Documentation and usage |
-| `.github/workflows/tests.yml` | Automated validation |
-
-## Tests
-
-```sh
-python test_arm_geometry.py
-```
-
-The tests check expected behavior against known inputs and do not require access to external services.
-
-## Engineering considerations
-
-Mathematical simulation with no actuators, dynamics, collision checking or mechanical controls.
-
-## Extensions
-
-Potential next steps include larger datasets, stronger validation, observability and integration tests appropriate for a production deployment.
-
-## Advanced workflow
-
-Analyze a sequence of robot-arm waypoints, check workspace reachability, reconstruct Cartesian positions and report joint travel and numerical errors.
-
-The advanced workflow loads a structured scenario, executes the domain-specific pipeline, and returns a reproducible JSON report. It can be run independently of the original demonstration.
+Run the complete example without starting a server:
 
 ```sh
 python report_cli.py --input examples/scenario.json --output report.json
-python test_kinematics_report.py
 ```
 
-### Extended structure
-
-| File | Responsibility |
-|---|---|
-| `kinematics_report.py` | Domain-specific workflow and report logic |
-| `report_cli.py` | JSON scenario validation, CLI and atomic report writing |
-| `examples/scenario.json` | Reproducible input fixture |
-| `test_kinematics_report.py` | Functional behavior, direct execution, CLI integration and malformed input tests |
-
-The scenario data is illustrative and can be changed locally. The original and extended test suites run independently in continuous integration.
-
-## Interactive development workbench
-
-Launch the local HTTP service to edit the scenario and view live execution results in a web interface.
-
-    python server.py --port 8000
-
-Open http://127.0.0.1:8000. The interface loads the sample scenario, validates JSON and invokes the domain-specific workflow through the local API. Results can be exported as JSON. The service binds to loopback and is intended for local development.
-
-### Local API
-
-| Method | Endpoint | Response |
-|---|---|---|
-| GET | /api/info | Project metadata |
-| GET | /api/scenario | Example input |
-| POST | /api/run | Workflow execution report |
-
-Integration verification: python test_server.py. The test starts an isolated local HTTP server, loads the frontend and scenario, submits a real workflow request, and checks invalid request handling.
-
-## Modular architecture and engineering analysis
-
-**Manipulator Jacobian singularity and manipulability analysis.** The domain-specific `jacobian_analysis.py` module operates on the scenario data independently of the original implementation. Its result is included under `engineering_analysis` in every CLI and HTTP report. The analysis is local and uses the synthetic demonstration inputs in `examples/scenario.json`.
-
-| Module | Responsibility |
-|---|---|
-| `arm_geometry.py` | Core domain algorithms and models |
-| `kinematics_report.py` | Scenario orchestration and combined report |
-| `jacobian_analysis.py` | Manipulator Jacobian singularity and manipulability analysis |
-| `report_cli.py` | Offline command-line execution |
-| `server.py` | Local HTTP API and web workbench |
-| `client.py` | HTTP client with structured errors and report output |
-| `test_arm_geometry.py`, `test_kinematics_report.py` | Core and scenario checks |
-| `test_jacobian_analysis.py` | New analysis, report integration and input immutability |
-| `test_server.py`, `test_client.py` | Real local HTTP integration tests |
-
-Run the complete scenario offline:
+For the interactive workbench, start the local service:
 
 ```sh
-python report_cli.py --input examples/scenario.json
+python server.py --port 8000
 ```
 
-Alternatively, start `python server.py --port 8000` in one terminal and run the client in another:
+Visit <http://127.0.0.1:8000>. The page loads a sample scenario, lets you edit its JSON, sends it to the local workflow and displays the returned report. Use the export feature to save a JSON result.
+
+## Input and sample results
+
+`links` supplies two positive link lengths; `targets` contains planar coordinate pairs.
+
+| Field | Shape in the fixture |
+| --- | --- |
+| `links` | array (2 items; integer) |
+| `targets` | array (3 items; array) |
+
+The shipped input in `examples/scenario.json` is reproduced below.
+
+```json
+{
+  "links": [
+    2,
+    1
+  ],
+  "targets": [
+    [
+      2,
+      1
+    ],
+    [
+      1,
+      1
+    ],
+    [
+      5,
+      0
+    ]
+  ]
+}
+```
+
+### What to look for in the report
+
+The values below come from an actual local run of the shipped fixture. Arrays and long objects are summarized where necessary; the full command output contains every field. Timings, random IDs or platform-dependent measurements can vary.
+
+| Result field | Meaning | Sample result |
+| --- | --- | --- |
+| `reachable_count` | Core reachable target count | `2` |
+| `max_error` | Core reconstruction error | `3.1401849173675503e-16` |
+| `engineering_analysis.targets` | Jacobian and reachability per target | 3 items (see full report) |
+
+The `engineering_analysis` section comes from `jacobian_analysis.py`. It uses the assumptions described in the implementation notes above.
+
+### Experiment
+
+Move one target beyond the arm's combined length and another close to full extension; inspect reachability and singularity.
+
+## Repository map
+
+| File or directory | Responsibility |
+| --- | --- |
+| [`arm_geometry.py`](arm_geometry.py) | Solve inverse and forward geometry. |
+| [`kinematics_report.py`](kinematics_report.py) | Parse the current scenario and assemble the primary and independent reports. |
+| [`jacobian_analysis.py`](jacobian_analysis.py) | Calculate Jacobian and determinant. |
+| [`examples/scenario.json`](examples/scenario.json) | Reproducible input used by the report and tests. |
+| `report_cli.py` | Offline JSON entry point, validation and optional atomic report output. |
+| `server.py` | Loopback HTTP API and static workbench assets. |
+| `client.py` | Local HTTP client with JSON responses and structured errors. |
+| `batch_runner.py` / `examples/batch.json` | Bounded concurrent execution and its runnable input. |
+| `dashboard/` | HTML, CSS and JavaScript for the scenario editor and report view. |
+| `test_*` | Standalone core tests plus scenario, analysis and integration verification. |
+| `.github/workflows/tests.yml` | CI commands for the repository. |
+
+## Local API and batch execution
+
+The service listens on loopback; it is for development rather than public deployment. While the server is running, the Python client can execute the same scenario through HTTP:
 
 ```sh
 python client.py --port 8000 --input examples/scenario.json --output report.json
 ```
 
-Run all tests with `python -m unittest discover` and the individual scripts listed in CI (the original assertion-based checks also run as standalone scripts).
+| Method | Endpoint | Behavior |
+| --- | --- | --- |
+| `GET` | `/api/info` | Project title and request-size metadata. |
+| `GET` | `/api/scenario` | Complete sample scenario. |
+| `POST` | `/api/run` | Accept one JSON scenario and return its report. |
+| `POST` | `/api/batch` | Accept `{ "items": [...], "workers": 2 }` and return ordered per-scenario results. |
 
-## Concurrent scenario batches
+Example of an equivalent request in PowerShell (with the server running):
 
-`batch_runner.py` executes a bounded batch of up to 16 scenarios with up to four workers. Results retain input order, each successful scenario has a canonical SHA-256 input fingerprint, and an invalid entry does not abort unrelated entries. Example:
+```powershell
+curl.exe -s -H "Content-Type: application/json" --data-binary "@examples/scenario.json" http://127.0.0.1:8000/api/run
+```
+
+Run several scenarios locally without HTTP:
 
 ```sh
 python batch_runner.py examples/batch.json --workers 2
 ```
 
-The local HTTP API also accepts `POST /api/batch` with `{"items": [...], "workers": 2}`. Each item has an `id` and a `scenario` object. The client exposes `ScenarioClient.batch(items, workers)`; `test_batch_runner.py` verifies both local execution and live HTTP transport. Inputs and reports are not persisted unless an output is explicitly requested.
+Each batch entry includes a unique ID and a scenario object. The batch runner accepts up to sixteen scenarios and four workers, preserves input order, isolates invalid entries and includes a SHA-256 fingerprint of each successful input. No report is written unless an output path is explicitly requested.
+
+## Tests
+
+The scenario and `jacobian_analysis.py` tests check sample-specific behavior, the merged report and preservation of the input. Server and client tests make real loopback HTTP requests; the batch tests cover bounded execution, order and failure isolation.
+
+A regression check from [`test_jacobian_analysis.py`](test_jacobian_analysis.py) pins the following sample expectations (excerpt):
+
+```python
+self.assertFalse(report['targets'][-1]['reachable'])
+self.assertTrue(report['targets'][0]['reachable'])
+```
+
+Run the same standalone test scripts configured in GitHub Actions:
+
+```sh
+python test_arm_geometry.py
+python test_kinematics_report.py
+python test_server.py
+python test_jacobian_analysis.py
+python test_client.py
+python test_batch_runner.py
+```
+
+## Scope and trade-offs
+
+The model ignores dynamics, joint limits, alternate inverse configurations, collision avoidance and real arm control.
