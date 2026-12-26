@@ -8,20 +8,29 @@ A planar two-link arm is a useful geometric example because forward and inverse 
 
 The core calculates endpoint coordinates from joint angles and solves reachable targets by inverse geometry. The scenario verifies reconstructed positions and joint travel. The independent module evaluates a two-by-two Jacobian at reachable configurations and uses absolute determinant as an illustrative manipulability measure.
 
+### Reachability and Jacobian analysis
+
+The model first resolves inverse geometry for each target. The independent branch evaluates the Jacobian determinant only for reachable configurations.
+
 ```mermaid
 flowchart TD
-    A["Link lengths and target positions"]
-    B["Solve inverse and forward geometry"]
-    C["Calculate Jacobian and determinant"]
-    D["Reachability and singularity report"]
-    A --> B
-    A --> C
-    B --> D
-    C --> D
-    D --> E["CLI or local HTTP response"]
+    A["Link lengths and planar target"] --> B["Calculate inverse-kinematics cosine"]
+    B --> C{"Reachable configuration?"}
+    C -->|No| D["Record unreachable target"]
+    C -->|Yes| E["Solve shoulder and elbow angles"]
+    E --> F["Reconstruct endpoint with forward kinematics"]
+    E --> G["Construct two-by-two Jacobian"]
+    G --> H["Calculate determinant magnitude"]
+    H --> I{"Determinant near zero?"}
+    I -->|Yes| J["Mark singular configuration"]
+    I -->|No| K["Mark nonsingular configuration"]
+    F --> L["Endpoint and reconstruction error"]
+    J --> M["Jacobian and manipulability"]
+    K --> M
+    D --> N["Per-target report"]
+    L --> N
+    M --> N
 ```
-
-The two branches use the same input. `jacobian_analysis.py` contributes its own findings to the report assembled by `kinematics_report.py`, so the results can be inspected side by side.
 
 ## Getting started
 
